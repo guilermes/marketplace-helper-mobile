@@ -1,9 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-// Aceita a URL com ou sem barra final e com ou sem "/api" no fim: as rotas já somam "/api" abaixo,
-// e um "/api/api/..." cairia no middleware de token (erro "Token ausente") em vez do login.
-const BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? '').trim().replace(/\/+$/, '').replace(/\/api$/i, '');
+const BASE_URL = 'https://app.marketplacehelper.com.br';
 /** Mesma origem da API; usada para abrir páginas web (ex.: autorização do Mercado Livre). */
 export const WEB_BASE_URL = BASE_URL;
 const TOKEN_KEY = 'mh_token';

@@ -22,22 +22,19 @@ O aplicativo usa a API do Marketplace Helper para autenticação, sincronizaçã
 - Acesso a uma instância da API do Marketplace Helper.
 - Para rodar no Android ou iOS, um dispositivo ou emulador com um [build de desenvolvimento do app](https://docs.expo.dev/develop/development-builds/introduction/).
 
-### Instalação e configuração
+### Instalação
 
 ```bash
 git clone https://github.com/guilermes/mh-mobile.git
 cd mh-mobile
 npm ci
-cp .env.example .env
 ```
 
-No arquivo `.env`, informe a URL base do Marketplace Helper. Substitua o domínio de exemplo pelo endereço da sua instância.
+### Ambientes
 
-```dotenv
-EXPO_PUBLIC_API_URL=https://api.exemplo.com
-```
+A branch `main` usa a API de produção em `https://app.marketplacehelper.com.br`. A API fornece os dados do mesmo backend que a versão web usa em produção. A URL está definida em [`src/lib/api.ts`](src/lib/api.ts).
 
-O endereço precisa estar acessível a partir do dispositivo. Se o backend estiver rodando no computador, use um endereço de rede que o celular consiga acessar. Variáveis com o prefixo `EXPO_PUBLIC_` ficam disponíveis no aplicativo e devem conter apenas valores públicos. [Documentação de variáveis de ambiente do Expo](https://docs.expo.dev/guides/environment-variables/).
+Para desenvolvimento, crie branches a partir da `dev` e defina `EXPO_PUBLIC_API_URL` no `.env` local com o endereço da API de testes ou da sua instância local. Se você estiver usando um celular físico, use um endereço que o dispositivo consiga acessar.
 
 ### Execução
 
