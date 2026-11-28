@@ -1,7 +1,7 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -21,15 +21,15 @@ import { BoxMeasurementFlow } from '../components/measurement/BoxMeasurementFlow
 import { ScreenHeader } from '../components/Screenheader';
 import { radius, spacing, Theme } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../context/ThemeContext';
-import { api, ApiError } from '../lib/api';
-import { estimateFreight, FreightEstimate, toMedidas } from '../services/freight';
+import { api } from '../lib/api';
+import { estimateFreight, toMedidas } from '../services/freight';
 import type { BoxDimensions } from '../services/measurements';
 import { readWeightFromScale, ScaleCancelledError } from '../services/scale';
 
 type Busy = 'scale' | 'saving' | null;
 
 const errorMessage = (e: unknown, fallback: string) =>
-  e instanceof ApiError || e instanceof Error ? e.message : fallback;
+  e instanceof Error ? e.message : fallback;
 
 export function SimularFreteScreen() {
   const router = useRouter();
@@ -41,11 +41,6 @@ export function SimularFreteScreen() {
   const [dimensions, setDimensions] = useState<BoxDimensions | null>(null);
   const [weight, setWeight] = useState<number | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
-
-  const [estimate, setEstimate] = useState<FreightEstimate | null>(null);
-  const [estimating, setEstimating] = useState(false);
-  const [estimateError, setEstimateError] = useState<string | null>(null);
-  const [retryKey, setRetryKey] = useState(0);
 
   const [sku, setSku] = useState('');
   const [priceText, setPriceText] = useState('');
@@ -59,42 +54,27 @@ export function SimularFreteScreen() {
   // Se a tela for fechada durante a espera, para de consultar a API.
   useEffect(() => () => scaleAbort.current?.abort(), []);
 
-  // O frete só é pedido à API quando medidas, peso e preço de venda já foram informados.
-  // Se qualquer um mudar no meio do caminho, a resposta antiga é descartada (e a digitação do
-  // preço espera 500 ms antes de consultar).
+  const quoteInput = useMemo(
+    () => dimensions !== null && weight !== null && price !== null ? { dimensions, weight, price } : null,
+    [dimensions, weight, price],
+  );
+  const [settledInput, setSettledInput] = useState<typeof quoteInput>(null);
   useEffect(() => {
-    if (dimensions === null || weight === null || price === null) {
-      setEstimate(null);
-      setEstimateError(null);
-      setEstimating(false);
-      return;
-    }
+    const timer = setTimeout(() => setSettledInput(quoteInput), 500);
+    return () => clearTimeout(timer);
+  }, [quoteInput]);
 
-    let cancelled = false;
-    setEstimate(null);
-    setEstimating(true);
-    setEstimateError(null);
-
-    const timer = setTimeout(() => {
-      estimateFreight(dimensions, weight, price)
-        .then((res) => {
-          if (!cancelled) setEstimate(res);
-        })
-        .catch((e) => {
-          if (cancelled) return;
-          setEstimate(null);
-          setEstimateError(errorMessage(e, 'Não foi possível calcular o frete.'));
-        })
-        .finally(() => {
-          if (!cancelled) setEstimating(false);
-        });
-    }, 500);
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [dimensions, weight, price, retryKey]);
+  const readyInput = quoteInput === settledInput ? settledInput : null;
+  const quote = useQuery({
+    queryKey: ['frete', readyInput],
+    queryFn: readyInput
+      ? () => estimateFreight(readyInput.dimensions, readyInput.weight, readyInput.price)
+      : skipToken,
+    retry: false,
+  });
+  const estimate = quote.data ?? null;
+  const estimating = quoteInput !== null && (!readyInput || quote.isFetching);
+  const estimateError = quote.error?.message;
 
   /** Abre o fluxo de duas fotos e aplica o resultado aos mostradores de frete. */
   const handleMeasurementComplete = (
@@ -123,7 +103,7 @@ export function SimularFreteScreen() {
       setWeight(await readWeightFromScale(code, { signal: controller.signal }));
       queryClient.invalidateQueries({ queryKey: ['produtos'] }); // o peso do SKU mudou
     } catch (e) {
-      if (!(e instanceof ScaleCancelledError)) {
+      if (!controller.signal.aborted && !(e instanceof ScaleCancelledError)) {
         Alert.alert(
           'Balança indisponível',
           errorMessage(e, 'Não foi possível obter o peso. Tente novamente.'),
@@ -149,8 +129,10 @@ export function SimularFreteScreen() {
     setBusy('saving');
     try {
       await api.setMedidas(code, toMedidas(dimensions, weight));
+      for (const key of ['produtos', 'anuncios', 'dashboard']) {
+        void queryClient.invalidateQueries({ queryKey: [key] });
+      }
       Alert.alert('Pronto', 'Medidas salvas no produto.');
-      setSku('');
     } catch (e) {
       Alert.alert('Não foi possível salvar', errorMessage(e, 'Tente novamente.'));
     } finally {
@@ -189,13 +171,16 @@ export function SimularFreteScreen() {
           <FieldInput
             label="SKU do produto"
             value={sku}
-            onChangeText={setSku}
+            onChangeText={(value) => {
+              if (value.trim().toLowerCase() !== sku.trim().toLowerCase()) setWeight(null);
+              setSku(value);
+            }}
             autoCapitalize="characters"
             placeholder="Ex.: SKA"
-            editable={busy !== 'scale'}
+            editable={!disabled}
           />
           <Text style={typography.small}>
-            Digite o mesmo SKU na balança. Toque em "Conectar à balança" e só então pese o produto.
+            Digite o mesmo SKU na balança. Toque em “Conectar à balança” e só então pese o produto.
           </Text>
           <FieldInput
             label="Preço de venda (R$)"
@@ -335,7 +320,7 @@ export function SimularFreteScreen() {
               <View style={styles.estimating}>
                 <Text style={[typography.small, { color: colors.danger }]}>{estimateError}</Text>
                 <Pressable
-                  onPress={() => setRetryKey((k) => k + 1)}
+                  onPress={() => { void quote.refetch(); }}
                   accessibilityRole="button"
                   style={({ pressed }) => [
                     components.buttonOutline,

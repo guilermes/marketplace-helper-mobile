@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CepSection } from '@/components/settings/CepSection';
 import { RegrasSection } from '@/components/settings/RegrasSection';
@@ -28,10 +28,23 @@ export function SettingScreen() {
     }
   };
 
+  const leave = async () => {
+    try {
+      await signOut();
+    } catch {
+      if (Platform.OS === 'web') globalThis.alert('Não foi possível sair da conta. Tente novamente.');
+      else Alert.alert('Não foi possível sair da conta', 'Tente novamente.');
+    }
+  };
+
   const handleSignOut = () => {
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm('Deseja realmente sair?')) void leave();
+      return;
+    }
     Alert.alert('Sair da conta', 'Deseja realmente sair?', [
       { text: 'Cancelar', style: 'cancel' },
-      { text: 'Sair', style: 'destructive', onPress: () => signOut() },
+      { text: 'Sair', style: 'destructive', onPress: leave },
     ]);
   };
 

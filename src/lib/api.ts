@@ -1,4 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 // Aceita a URL com ou sem barra final e com ou sem "/api" no fim: as rotas já somam "/api" abaixo,
 // e um "/api/api/..." cairia no middleware de token (erro "Token ausente") em vez do login.
@@ -8,9 +9,24 @@ export const WEB_BASE_URL = BASE_URL;
 const TOKEN_KEY = 'mh_token';
 
 export const tokenStore = {
-  get: () => SecureStore.getItemAsync(TOKEN_KEY),
-  set: (token: string) => SecureStore.setItemAsync(TOKEN_KEY, token),
-  clear: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+  async get() {
+    if (Platform.OS === 'web') return globalThis.sessionStorage?.getItem(TOKEN_KEY) ?? null;
+    return SecureStore.getItemAsync(TOKEN_KEY);
+  },
+  async set(token: string) {
+    if (Platform.OS === 'web') {
+      globalThis.sessionStorage.setItem(TOKEN_KEY, token);
+      return;
+    }
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+  },
+  async clear() {
+    if (Platform.OS === 'web') {
+      globalThis.sessionStorage?.removeItem(TOKEN_KEY);
+      return;
+    }
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+  },
 };
 
 export class ApiError extends Error {
@@ -26,7 +42,8 @@ export const setUnauthorizedHandler = (fn: (() => void) | null) => {
 };
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = await tokenStore.get();
+  const requiresAuth = path !== '/login' && path !== '/register';
+  const token = requiresAuth ? await tokenStore.get() : null;
 
   const res = await fetch(`${BASE_URL}/api${path}`, {
     ...options,
@@ -46,7 +63,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       /* resposta sem JSON */
     }
     // 401 em rota protegida = sessão inválida. No /login, 401 é só senha errada.
-    if (res.status === 401 && token) {
+    if (res.status === 401 && token && token === await tokenStore.get()) {
       await tokenStore.clear();
       onUnauthorized?.();
     }
@@ -289,8 +306,8 @@ export const api = {
     ) as Record<string, string | number>;
     return request<AnunciosResponse>(`/anuncios?${qs(clean)}`);
   },
-  produtos: (page = 1, search = '') =>
-    request<ProdutosResponse>(`/produtos?${qs(search ? { page, search } : { page })}`),
+  produtos: (page = 1, search = '', signal?: AbortSignal) =>
+    request<ProdutosResponse>(`/produtos?${qs(search ? { page, search } : { page })}`, { signal }),
   setCusto: (sku: string, custo: number) =>
     request(`/produtos/${encodeURIComponent(sku)}/custo`, { method: 'POST', body: JSON.stringify({ custo }) }),
   setMedidas: (sku: string, m: Medidas) =>

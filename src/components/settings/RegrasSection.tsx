@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FieldInput } from '@/components/settings/FieldInput';
 import { spacing } from '@/constants/theme';
@@ -21,32 +21,18 @@ export function RegrasSection() {
   const { colors, components, typography } = useTheme();
   const { data, isPending, isError } = useRegras();
   const saveRegras = useSaveRegras();
-  const [values, setValues] = useState<Record<keyof Regras, string>>({
-    icms: '',
-    ipi: '',
-    difal: '',
-    custoOperacional: '',
-  });
-
-  useEffect(() => {
-    if (data) {
-      setValues({
-        icms: toText(data.icms),
-        ipi: toText(data.ipi),
-        difal: toText(data.difal),
-        custoOperacional: toText(data.custoOperacional),
-      });
-    }
-  }, [data]);
+  const [draft, setDraft] = useState<Partial<Record<keyof Regras, string>>>({});
+  const fieldValue = (key: keyof Regras) => draft[key] ?? (data ? toText(data[key]) : '');
 
   const save = async () => {
-    const parsed = Object.fromEntries(FIELDS.map(({ key }) => [key, parseDecimal(values[key])])) as Regras;
+    const parsed = Object.fromEntries(FIELDS.map(({ key }) => [key, parseDecimal(fieldValue(key))])) as Regras;
     if (Object.values(parsed).some((n) => !Number.isFinite(n) || n < 0)) {
       Alert.alert('Valores inválidos', 'Use números maiores ou iguais a zero.');
       return;
     }
     try {
       await saveRegras.mutateAsync(parsed);
+      setDraft({});
       Alert.alert('Pronto', 'Regras salvas. Lucro e margem serão recalculados.');
     } catch (e) {
       Alert.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
@@ -68,8 +54,9 @@ export function RegrasSection() {
                 key={key}
                 label={label}
                 suffix="%" // ⚠️ confirme no Swagger se "custoOperacional" também é percentual
-                value={values[key]}
-                onChangeText={(t) => setValues((v) => ({ ...v, [key]: t }))}
+                value={fieldValue(key)}
+                onChangeText={(t) => setDraft((v) => ({ ...v, [key]: t }))}
+                editable={!saveRegras.isPending}
                 keyboardType="decimal-pad"
               />
             ))}

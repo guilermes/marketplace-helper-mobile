@@ -26,7 +26,6 @@
     "expo-symbols": "~58.0.4",
     "expo-system-ui": "~58.0.6",
     "expo-updates": "~58.0.21",
-    "expo-web-browser": "~58.0.6",
     "jpeg-js": "^0.4.4",
     "js-aruco2": "^2.0.0",
     "react": "19.3.0",
@@ -42,6 +41,8 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "eslint": "^9.0.0",
+    "eslint-config-expo": "~58.0.4",
     "typescript": "~6.0.3"
   },
   "scripts": {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, type Regras } from '@/lib/api';
+import { api, type ConfigResponse, type Regras } from '@/lib/api';
 
 /** Tudo que depende de CEP, alíquotas ou dados sincronizados precisa ser recarregado. */
 const DEPENDENTES = [['dashboard'], ['anuncios'], ['produtos']] as const;
@@ -10,8 +10,10 @@ export function useSaveCep() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (zipCode: string) => api.saveCep(zipCode),
-    onSuccess: () => {
+    onSuccess: (_, zipCode) => {
+      qc.setQueryData<ConfigResponse>(['config'], (config) => config && { ...config, zipCode });
       qc.invalidateQueries({ queryKey: ['config'] });
+      qc.invalidateQueries({ queryKey: ['frete'] });
       DEPENDENTES.forEach((key) => qc.invalidateQueries({ queryKey: key }));
     },
   });
@@ -23,7 +25,8 @@ export function useSaveRegras() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (r: Regras) => api.saveRegras(r),
-    onSuccess: () => {
+    onSuccess: (_, regras) => {
+      qc.setQueryData(['regras'], regras);
       qc.invalidateQueries({ queryKey: ['regras'] });
       DEPENDENTES.forEach((key) => qc.invalidateQueries({ queryKey: key }));
     },

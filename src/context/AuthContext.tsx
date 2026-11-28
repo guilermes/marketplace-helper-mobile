@@ -40,16 +40,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Ao abrir o app: se há token salvo, valida com GET /api/me.
   useEffect(() => {
     (async () => {
+      let token: string | null = null;
       try {
-        const token = await tokenStore.get();
+        token = await tokenStore.get();
         if (!token) return;
         const me = await api.me();
-        setUser((me.user as User) ?? null);
+        setUser(me.user);
         setIsLoggedIn(true);
       } catch (e) {
         // Sem rede não significa token inválido: só desloga se a API recusou o token.
-        if (e instanceof ApiError && e.status === 401) await tokenStore.clear();
-        else if (await tokenStore.get()) setIsLoggedIn(true);
+        if (token && !(e instanceof ApiError && e.status === 401)) setIsLoggedIn(true);
       } finally {
         setIsLoading(false);
       }

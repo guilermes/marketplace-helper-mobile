@@ -53,7 +53,7 @@ function AnuncioCard({ item }: { item: AnuncioItem }) {
   const { colors, components, typography } = useTheme();
   const styles = useThemedStyles(createStyles);
   const { lucro, margem, custoML } = item._calc;
-  const negative = lucro < 0;
+  const negative = lucro !== null && lucro < 0;
 
   return (
     <View style={[components.card, styles.card]}>
@@ -101,7 +101,7 @@ export function AnunciosScreen() {
     return () => clearTimeout(t);
   }, [searchText]);
 
-  const { data, isPending, isError, error, refetch, isRefetching, isPlaceholderData, fetchNextPage, hasNextPage, isFetchingNextPage } =
+  const { data, isPending, isError, error, refetch, isFetching, isRefetching, isPlaceholderData, fetchNextPage, hasNextPage, isFetchingNextPage } =
     useAnuncios({ search, filter, sort, dir: sort ? dir : undefined });
 
   const items = useMemo(() => data?.pages.flatMap((p) => p.items) ?? [], [data]);
@@ -180,14 +180,14 @@ export function AnunciosScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching && !isFetchingNextPage}
-            onRefresh={() => refetch()}
+            onRefresh={() => { void refetch(); }}
             tintColor={colors.primary}
             colors={[colors.primary]}
           />
         }
         onEndReachedThreshold={0.4}
         onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+          if (hasNextPage && !isFetching && !isPlaceholderData) void fetchNextPage({ cancelRefetch: false });
         }}
         ListEmptyComponent={
           isPending ? (
@@ -216,7 +216,7 @@ export function AnunciosScreen() {
           )
         }
         ListFooterComponent={
-          isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: spacing.lg }} color={colors.primary} /> : null
+          isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: spacing.lg }} color={colors.primary} /> : undefined
         }
       />
     </SafeAreaView>

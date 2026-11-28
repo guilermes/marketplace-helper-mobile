@@ -1,4 +1,7 @@
+import aruco from 'js-aruco2';
 import type { NormalizedPoint } from '../types/measurement';
+
+const { AR } = aruco;
 
 export const ARUCO_MARKER_ID = 0;
 export const ARUCO_DICTIONARY = 'ARUCO';
@@ -9,31 +12,11 @@ export type ArucoDetection = {
   corners: NormalizedPoint[];
 };
 
-type ArucoMarker = {
-  id: number;
-  corners: Array<{ x: number; y: number }>;
-};
-
 type ArucoImageData = {
   width: number;
   height: number;
   data: Uint8Array | Uint8ClampedArray;
 };
-
-type ArucoDetector = {
-  dictionary?: unknown;
-  detect: (image: ArucoImageData) => ArucoMarker[];
-};
-
-type ArucoNamespace = {
-  DICTIONARIES?: Record<string, unknown>;
-  Detector: new (options?: {
-    dictionaryName?: string;
-    maxHammingDistance?: number;
-  }) => ArucoDetector;
-};
-
-const { AR } = require('js-aruco2') as { AR: ArucoNamespace };
 
 function downscaleRgba(
   width: number,

@@ -1,4 +1,4 @@
-import { api, type Produto } from '../lib/api';
+import { api, ApiError, type Produto } from '../lib/api';
 
 /** Lançado quando o usuário cancela a espera pela balança. */
 export class ScaleCancelledError extends Error {
@@ -33,11 +33,11 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * Procura o SKU nas páginas de /api/produtos (a API não tem rota de produto único).
  * Com `search`, o backend já filtra a lista e a busca costuma caber em uma única chamada.
  */
-async function findProduto(sku: string, search?: string): Promise<Produto | null> {
+async function findProduto(sku: string, search?: string, signal?: AbortSignal): Promise<Produto | null> {
   const wanted = sku.trim().toLowerCase();
   let page = 1;
   for (;;) {
-    const res = await api.produtos(page, search);
+    const res = await api.produtos(page, search, signal);
     const hit = res.products.find((p) => p.sku.toLowerCase() === wanted);
     if (hit) return hit;
     if (page >= res.totalPages) return null;
@@ -61,10 +61,10 @@ export async function readWeightFromScale(sku: string, options: Options = {}): P
   // Tenta primeiro com ?search=<sku>. Se a busca não encontrar (ela pode não olhar o campo SKU),
   // volta a varrer a lista inteira e continua assim nas consultas seguintes.
   let search: string | undefined = sku.trim();
-  let baseline = await findProduto(sku, search);
+  let baseline = await findProduto(sku, search, signal);
   if (!baseline) {
     search = undefined;
-    baseline = await findProduto(sku);
+    baseline = await findProduto(sku, undefined, signal);
   }
   if (!baseline) {
     throw new Error(`SKU "${sku}" não encontrado. Confira o código na lista de produtos.`);
@@ -75,11 +75,15 @@ export async function readWeightFromScale(sku: string, options: Options = {}): P
   while (Date.now() < deadline) {
     await sleep(intervalMs, signal);
     try {
-      const current = await findProduto(sku, search);
-      if (current && current.pesoReal !== null && current.pesoReal !== before) {
-        return current.pesoReal;
+      const current = await findProduto(sku, search, signal);
+      const weight = current?.pesoReal;
+      if (typeof weight === 'number' && Number.isFinite(weight) && weight > 0 && weight !== before) {
+        if (signal?.aborted) throw new ScaleCancelledError();
+        return weight;
       }
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) throw new ScaleCancelledError();
+      if (error instanceof ApiError && error.status === 401) throw error;
       // Falha momentânea de rede: tenta de novo na próxima rodada.
     }
   }

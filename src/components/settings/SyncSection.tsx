@@ -20,9 +20,6 @@ export function SyncSection() {
 
   // O servidor pode demorar um instante para marcar "running"; não esperamos mais que 8 s.
   useEffect(() => {
-    if (running) setWaiting(false);
-  }, [running]);
-  useEffect(() => {
     if (!waiting) return;
     const t = setTimeout(() => setWaiting(false), 8000);
     return () => clearTimeout(t);

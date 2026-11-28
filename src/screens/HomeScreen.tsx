@@ -39,7 +39,7 @@ export function HomeScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={() => refetch()}
+            onRefresh={() => { void refetch(); }}
             tintColor={colors.primary}
             colors={[colors.primary]}
           />

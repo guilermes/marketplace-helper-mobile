@@ -50,5 +50,8 @@ export function formatCep(s: string) {
 }
 
 /** Aceita vírgula ou ponto como separador decimal. */
-export const parseDecimal = (s: string) =>
-  Number(s.trim().replace(',', '.'));
+export function parseDecimal(s: string) {
+  const value = s.trim().replace(',', '.');
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(value)) return NaN;
+  return Number(value);
+}

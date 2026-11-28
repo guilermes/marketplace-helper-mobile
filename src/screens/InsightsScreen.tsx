@@ -42,16 +42,12 @@ function ProdutoCard({
   const mlResult = classificar.data;
   const mlColor = useClasseColor(mlResult?.classe);
 
-  const deltaColor = getFreightDeltaColor(item.delta);
+  const deltaColor = item.delta === null ? colors.text : getFreightDeltaColor(item.delta);
   const hasMeasures =
     item.largura !== null && item.altura !== null && item.comprimento !== null && item.pesoReal !== null;
 
   const handleClassificar = () => {
-    classificar.mutate(featuresFromProduto(item), {
-      onError: (e) => {
-        Alert.alert('Classificador', e instanceof Error ? e.message : 'Modelo indisponível.');
-      },
-    });
+    classificar.mutate(featuresFromProduto(item));
   };
 
   const startEdit = () => {
@@ -196,6 +192,7 @@ function ProdutoCard({
             </Pressable>
             <Pressable
               onPress={startEdit}
+              disabled={classificar.isPending}
               accessibilityRole="button"
               style={({ pressed }) => [
                 components.buttonOutline,
@@ -209,6 +206,9 @@ function ProdutoCard({
           </View>
         </View>
       )}
+      {classificar.error ? (
+        <Text style={[typography.small, { color: colors.danger }]}>{classificar.error.message}</Text>
+      ) : null}
     </View>
   );
 }
@@ -218,8 +218,10 @@ export function InsightsScreen() {
   const styles = useThemedStyles(createStyles);
   const [mode, setMode] = useState<Mode>('divergentes');
 
-  const { data, isPending, isError, error, refetch, isRefetching, fetchNextPage, hasNextPage, isFetchingNextPage } =
-    useProdutos();
+  const {
+    data, isPending, isError, error, refetch, isFetching, isRefetching,
+    fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError,
+  } = useProdutos();
   const setCusto = useSetCusto();
 
   const all = useMemo(() => data?.pages.flatMap((p) => p.products) ?? [], [data]);
@@ -229,13 +231,14 @@ export function InsightsScreen() {
     [all, mode],
   );
   const total = data?.pages[0]?.total;
+  const searching = mode === 'divergentes' && products.length < 6 && hasNextPage && !isError;
 
   // Com o filtro ligado a lista pode ficar curta demais para rolar: carrega mais páginas.
   useEffect(() => {
-    if (mode === 'divergentes' && products.length < 6 && hasNextPage && !isFetchingNextPage) {
-      fetchNextPage();
+    if (searching && !isFetching) {
+      void fetchNextPage({ cancelRefetch: false });
     }
-  }, [mode, products.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [searching, isFetching, fetchNextPage]);
 
   const header = (
     <View>
@@ -258,7 +261,10 @@ export function InsightsScreen() {
         data={products}
         keyExtractor={(item) => item.sku}
         renderItem={({ item }) => (
-          <ProdutoCard item={item} onSaveCusto={(sku, custo) => setCusto.mutateAsync({ sku, custo })} />
+          <ProdutoCard
+            item={item}
+            onSaveCusto={async (sku, custo) => { await setCusto.mutateAsync({ sku, custo }); }}
+          />
         )}
         ListHeaderComponent={header}
         contentContainerStyle={styles.content}
@@ -268,17 +274,19 @@ export function InsightsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching && !isFetchingNextPage}
-            onRefresh={() => refetch()}
+            onRefresh={() => { void refetch(); }}
             tintColor={colors.primary}
             colors={[colors.primary]}
           />
         }
         onEndReachedThreshold={0.4}
         onEndReached={() => {
-          if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+          if (hasNextPage && !isFetching && !isFetchNextPageError) {
+            void fetchNextPage({ cancelRefetch: false });
+          }
         }}
         ListEmptyComponent={
-          isPending ? (
+          isPending || searching ? (
             <View style={styles.state}>
               <ActivityIndicator color={colors.primary} />
             </View>
@@ -288,7 +296,10 @@ export function InsightsScreen() {
                 {error instanceof Error ? error.message : 'Não foi possível carregar os produtos.'}
               </Text>
               <Pressable
-                onPress={() => refetch()}
+                onPress={() => {
+                  if (isFetchNextPageError) void fetchNextPage({ cancelRefetch: false });
+                  else void refetch();
+                }}
                 accessibilityRole="button"
                 style={({ pressed }) => [
                   components.buttonOutline,
@@ -307,7 +318,17 @@ export function InsightsScreen() {
           )
         }
         ListFooterComponent={
-          isFetchingNextPage ? <ActivityIndicator style={{ marginVertical: spacing.lg }} color={colors.primary} /> : null
+          products.length === 0 ? undefined : isFetchingNextPage ? (
+            <ActivityIndicator style={{ marginVertical: spacing.lg }} color={colors.primary} />
+          ) : isFetchNextPageError ? (
+            <Pressable
+              onPress={() => { void fetchNextPage({ cancelRefetch: false }); }}
+              accessibilityRole="button"
+              style={[components.buttonOutline, styles.button, { marginTop: spacing.md }]}
+            >
+              <Text style={components.buttonOutlineText}>Tentar carregar mais produtos</Text>
+            </Pressable>
+          ) : undefined
         }
       />
     </SafeAreaView>

@@ -9,5 +9,6 @@ export function useMe() {
     queryKey: ME_QUERY_KEY,
     queryFn: () => api.me(),
     staleTime: 10_000,
+    refetchOnWindowFocus: 'always',
   });
 }

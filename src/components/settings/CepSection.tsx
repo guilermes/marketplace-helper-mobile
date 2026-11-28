@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { FieldInput } from '@/components/settings/FieldInput';
 import { spacing } from '@/constants/theme';
@@ -11,11 +11,8 @@ export function CepSection() {
   const { colors, components, typography } = useTheme();
   const { data, isPending, isError } = useConfig();
   const saveCep = useSaveCep();
-  const [cep, setCep] = useState('');
-
-  useEffect(() => {
-    if (data) setCep(formatCep(data.zipCode));
-  }, [data?.zipCode]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [draft, setDraft] = useState<string | null>(null);
+  const cep = draft ?? formatCep(data?.zipCode ?? '');
 
   const save = async () => {
     const digits = onlyDigits(cep);
@@ -25,6 +22,7 @@ export function CepSection() {
     }
     try {
       await saveCep.mutateAsync(digits);
+      setDraft(null);
       Alert.alert('Pronto', 'CEP atualizado. Os valores de frete serão recalculados.');
     } catch (e) {
       Alert.alert('Não foi possível salvar', e instanceof Error ? e.message : 'Tente novamente.');
@@ -46,7 +44,8 @@ export function CepSection() {
             <FieldInput
               label="CEP"
               value={cep}
-              onChangeText={(t) => setCep(formatCep(t))}
+              onChangeText={(t) => setDraft(formatCep(t))}
+              editable={!saveCep.isPending}
               keyboardType="number-pad"
               maxLength={9}
               placeholder="00000-000"
