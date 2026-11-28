@@ -1,0 +1,16 @@
+diff --git a/node_modules/js-aruco2/src/aruco.js b/node_modules/js-aruco2/src/aruco.js
+--- a/node_modules/js-aruco2/src/aruco.js
++++ b/node_modules/js-aruco2/src/aruco.js
+@@ -32,3 +32,3 @@
+ var AR = {};
+-var CV = this.CV || require('./cv').CV;
+-this.AR = AR;
++var CV = require('./cv').CV;
++exports.AR = AR;
+diff --git a/node_modules/js-aruco2/src/cv.js b/node_modules/js-aruco2/src/cv.js
+--- a/node_modules/js-aruco2/src/cv.js
++++ b/node_modules/js-aruco2/src/cv.js
+@@ -31,2 +31,2 @@
+ var CV = CV || {};
+-this.CV = CV;
++exports.CV = CV;

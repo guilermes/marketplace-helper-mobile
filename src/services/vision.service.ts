@@ -5,7 +5,8 @@ const { AR } = aruco;
 
 export const ARUCO_MARKER_ID = 0;
 export const ARUCO_DICTIONARY = 'ARUCO';
-const MAX_DETECTION_DIMENSION = 720;
+const FAST_DETECTION_DIMENSION = 720;
+const DETAILED_DETECTION_DIMENSION = 1440;
 
 export type ArucoDetection = {
   id: number;
@@ -82,29 +83,34 @@ export async function detectArucoMarker(
     maxHammingDistance: 2,
   });
 
-  const sample = downscaleRgba(width, height, rgba, MAX_DETECTION_DIMENSION);
-  const markers = detector.detect(sample);
-  const marker = markers.find((item) => item.id === ARUCO_MARKER_ID);
+  const sizes = [FAST_DETECTION_DIMENSION];
+  if (Math.max(width, height) > FAST_DETECTION_DIMENSION) {
+    sizes.push(DETAILED_DETECTION_DIMENSION);
+  }
 
-  if (!marker) {
-    if (markers.length > 0) {
-      throw new Error(
-        `Encontrei um marcador ArUco, mas o ID detectado foi ${markers
-          .map((item) => item.id)
-          .join(', ')}. Use o marcador ID ${ARUCO_MARKER_ID}.`,
-      );
+  const otherIds = new Set<number>();
+  // Se o marcador ficou pequeno na primeira análise, uma imagem maior preserva mais detalhes.
+  for (const size of sizes) {
+    const sample = downscaleRgba(width, height, rgba, size);
+    const markers = detector.detect(sample);
+    for (const marker of markers) {
+      if (marker.id === ARUCO_MARKER_ID) {
+        return {
+          id: marker.id,
+          corners: marker.corners.map(({ x, y }) => ({ x: x / sample.width, y: y / sample.height })),
+        };
+      }
+      otherIds.add(marker.id);
     }
+  }
 
+  if (otherIds.size > 0) {
     throw new Error(
-      'Não encontrei o marcador ArUco. Deixe o quadrado inteiro visível, bem iluminado e sem reflexos; depois tente novamente.',
+      `IDs ArUco encontrados: ${[...otherIds].join(', ')}. Use o marcador ID ${ARUCO_MARKER_ID} do dicionário ${ARUCO_DICTIONARY} fornecido com o app.`,
     );
   }
 
-  return {
-    id: marker.id,
-    corners: marker.corners.map((point) => ({
-      x: point.x / sample.width,
-      y: point.y / sample.height,
-    })),
-  };
+  throw new Error(
+    `Não encontrei o marcador ArUco ID ${ARUCO_MARKER_ID}. Aproxime a câmera e mantenha os quatro cantos da caixa e a margem branca do marcador visíveis.`,
+  );
 }

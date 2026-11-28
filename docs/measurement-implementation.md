@@ -21,6 +21,8 @@ Não foi criado endpoint novo nem fluxo independente de medição. O serviço de
 
 A detecção e a matemática são executadas em JavaScript. Não há módulo Kotlin/C++, NDK, CMake ou dependência de ARCore.
 
+O `postinstall` aplica o [patch do js-aruco2](../patches/js-aruco2+2.0.0.patch) para que o Metro carregue o detector e as rotinas de imagem pelas exportações do módulo.
+
 ## Parâmetros do MVP
 
 - Dicionário: `ARUCO`.

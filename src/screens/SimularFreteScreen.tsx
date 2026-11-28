@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackButton } from '@/components/DetailPage';
 import { FieldInput } from '@/components/settings/FieldInput';
 import { parseDecimal } from '@/utils/format';
 import { FreightEstimateCard } from '../components/FreightEstimatedCard';
@@ -21,17 +22,32 @@ import { BoxMeasurementFlow } from '../components/measurement/BoxMeasurementFlow
 import { ScreenHeader } from '../components/Screenheader';
 import { radius, spacing, Theme } from '../constants/theme';
 import { useTheme, useThemedStyles } from '../context/ThemeContext';
-import { api } from '../lib/api';
+import { api, type Medidas } from '../lib/api';
 import { estimateFreight, toMedidas } from '../services/freight';
 import type { BoxDimensions } from '../services/measurements';
 import { readWeightFromScale, ScaleCancelledError } from '../services/scale';
 
 type Busy = 'scale' | 'saving' | null;
 
+type ProdutoParaMedir = {
+  sku: string;
+  medidas: Partial<Medidas>;
+  voltar: () => void;
+};
+
+const measureFields = [
+  { key: 'altura', label: 'Altura', unit: 'cm' },
+  { key: 'largura', label: 'Largura', unit: 'cm' },
+  { key: 'comprimento', label: 'Comprimento', unit: 'cm' },
+  { key: 'peso', label: 'Peso', unit: 'kg' },
+] as const;
+
+const measureText = (value?: number) => value == null ? '' : String(value).replace('.', ',');
+
 const errorMessage = (e: unknown, fallback: string) =>
   e instanceof Error ? e.message : fallback;
 
-export function SimularFreteScreen() {
+export function SimularFreteScreen({ produto }: { produto?: ProdutoParaMedir }) {
   const router = useRouter();
   const { colors, components, typography } = useTheme();
   const styles = useThemedStyles(createStyles);
@@ -43,6 +59,16 @@ export function SimularFreteScreen() {
   const [busy, setBusy] = useState<Busy>(null);
 
   const [sku, setSku] = useState('');
+  const code = produto?.sku ?? sku.trim();
+  const [original] = useState(() => ({
+    altura: measureText(produto?.medidas.altura),
+    largura: measureText(produto?.medidas.largura),
+    comprimento: measureText(produto?.medidas.comprimento),
+    peso: measureText(produto?.medidas.peso),
+  }));
+  const [edited, setEdited] = useState(original);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const hasEdits = measureFields.some(({ key }) => edited[key] !== original[key]);
   const [priceText, setPriceText] = useState('');
   const queryClient = useQueryClient();
 
@@ -81,7 +107,17 @@ export function SimularFreteScreen() {
     measuredDimensions: BoxDimensions,
     photos: { top: string; side: string },
   ) => {
-    setDimensions(measuredDimensions);
+    if (produto) {
+      setEdited((current) => ({
+        ...current,
+        altura: measureText(measuredDimensions.height),
+        largura: measureText(measuredDimensions.width),
+        comprimento: measureText(measuredDimensions.depth),
+      }));
+      setSaveError(null);
+    } else {
+      setDimensions(measuredDimensions);
+    }
     setPhotoUris(photos);
     setMeasurementVisible(false);
   };
@@ -90,7 +126,6 @@ export function SimularFreteScreen() {
   const handleConnectScale = async () => {
     if (busy) return;
 
-    const code = sku.trim();
     if (!code) {
       Alert.alert('Informe o SKU', 'Digite o SKU do produto antes de pesar: a balança grava o peso nesse SKU.');
       return;
@@ -100,8 +135,15 @@ export function SimularFreteScreen() {
     scaleAbort.current = controller;
     setBusy('scale');
     try {
-      setWeight(await readWeightFromScale(code, { signal: controller.signal }));
-      queryClient.invalidateQueries({ queryKey: ['produtos'] }); // o peso do SKU mudou
+      const measuredWeight = await readWeightFromScale(code, { signal: controller.signal });
+      if (produto) {
+        setEdited((current) => ({ ...current, peso: measureText(measuredWeight) }));
+        setSaveError(null);
+      } else {
+        setWeight(measuredWeight);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['produtos'] });
+      void queryClient.invalidateQueries({ queryKey: ['anuncios'] });
     } catch (e) {
       if (!controller.signal.aborted && !(e instanceof ScaleCancelledError)) {
         Alert.alert(
@@ -117,24 +159,50 @@ export function SimularFreteScreen() {
 
   const handleCancelScale = () => scaleAbort.current?.abort();
 
-  /** Opcional: grava as medidas no SKU informado (POST /api/produtos/:sku/medidas). */
+  /** A atualização pelo produto envia apenas os campos alterados. */
   const handleSaveToSku = async () => {
-    if (busy || dimensions === null || weight === null) return;
-    const code = sku.trim();
+    if (busy) return;
     if (!code) {
       Alert.alert('Informe o SKU', 'Digite o SKU do produto para salvar as medidas.');
       return;
     }
 
+    let medidas: Partial<Medidas>;
+    if (produto) {
+      medidas = {};
+      for (const { key, label } of measureFields) {
+        if (edited[key] === original[key]) continue;
+        const value = parseDecimal(edited[key]);
+        if (!Number.isFinite(value) || value <= 0) {
+          setSaveError(`Informe um valor maior que zero para ${label.toLowerCase()}.`);
+          return;
+        }
+        medidas[key] = value;
+      }
+      if (Object.keys(medidas).length === 0) return;
+    } else {
+      if (dimensions === null || weight === null) return;
+      medidas = toMedidas(dimensions, weight);
+    }
+
+    setSaveError(null);
     setBusy('saving');
     try {
-      await api.setMedidas(code, toMedidas(dimensions, weight));
-      for (const key of ['produtos', 'anuncios', 'dashboard']) {
-        void queryClient.invalidateQueries({ queryKey: [key] });
+      const result = await api.setMedidas(code, medidas);
+      if (result.afetados === 0) throw new Error('Nenhum produto encontrado para este SKU.');
+      const updates = ['produtos', 'anuncios', 'dashboard'].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      );
+      if (produto) {
+        await Promise.all(updates);
+        produto.voltar();
+      } else {
+        Alert.alert('Pronto', 'Medidas salvas no produto.');
       }
-      Alert.alert('Pronto', 'Medidas salvas no produto.');
     } catch (e) {
-      Alert.alert('Não foi possível salvar', errorMessage(e, 'Tente novamente.'));
+      const message = errorMessage(e, 'Não foi possível salvar. Tente novamente.');
+      if (produto) setSaveError(message);
+      else Alert.alert('Não foi possível salvar', message);
     } finally {
       setBusy(null);
     }
@@ -156,42 +224,47 @@ export function SimularFreteScreen() {
   const disabled = busy !== null;
 
   return (
-    <SafeAreaView style={components.screen} edges={['top']}>
+    <SafeAreaView style={components.screen} edges={produto ? ['top', 'bottom'] : ['top']}>
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        {produto ? <BackButton onPress={produto.voltar} /> : null}
         <ScreenHeader
-          title="Simule o frete!"
-          subtitle="Meça a caixa em duas fotos com um marcador ArUco: uma vista superior e uma lateral. Depois, conecte a balança para obter o peso do produto."
+          title={produto ? 'Atualizar peso e medidas' : 'Simule o frete!'}
+          subtitle={produto
+            ? 'Edite os valores ou use a câmera e a balança para obter novas medidas.'
+            : 'Meça a caixa em duas fotos com um marcador ArUco: uma vista superior e uma lateral. Depois, conecte a balança para obter o peso do produto.'}
         />
 
         <View style={styles.skuBox}>
           <FieldInput
             label="SKU do produto"
-            value={sku}
+            value={produto?.sku ?? sku}
             onChangeText={(value) => {
               if (value.trim().toLowerCase() !== sku.trim().toLowerCase()) setWeight(null);
               setSku(value);
             }}
             autoCapitalize="characters"
             placeholder="Ex.: SKA"
-            editable={!disabled}
+            editable={!produto && !disabled}
           />
           <Text style={typography.small}>
             Digite o mesmo SKU na balança. Toque em “Conectar à balança” e só então pese o produto.
           </Text>
-          <FieldInput
-            label="Preço de venda (R$)"
-            value={priceText}
-            onChangeText={setPriceText}
-            keyboardType="decimal-pad"
-            placeholder="Ex.: 129,90"
-          />
-          <Text style={typography.small}>
-            O frete do Mercado Livre depende do preço do anúncio.
-          </Text>
+          {!produto ? (
+            <>
+              <FieldInput
+                label="Preço de venda (R$)"
+                value={priceText}
+                onChangeText={setPriceText}
+                keyboardType="decimal-pad"
+                placeholder="Ex.: 129,90"
+              />
+              <Text style={typography.small}>O frete do Mercado Livre depende do preço do anúncio.</Text>
+            </>
+          ) : null}
         </View>
 
         <View style={styles.actions}>
@@ -269,9 +342,45 @@ export function SimularFreteScreen() {
           </View>
         ) : null}
 
-        {/* Mostradores */}
         <Text style={[typography.h4, styles.sectionTitle]}>Medidas do produto</Text>
-        <View style={styles.grid}>
+        {produto ? (
+          <View style={styles.saveBox}>
+            <View style={styles.grid}>
+              {measureFields.map(({ key, label, unit }) => (
+                <View key={key} style={styles.gridItem}>
+                  <FieldInput
+                    label={label}
+                    accessibilityLabel={`${label} (${unit})`}
+                    suffix={unit}
+                    value={edited[key]}
+                    onChangeText={(value) => {
+                      setEdited((current) => ({ ...current, [key]: value }));
+                      setSaveError(null);
+                    }}
+                    keyboardType="decimal-pad"
+                    editable={!disabled}
+                  />
+                </View>
+              ))}
+            </View>
+            {saveError ? <Text style={[typography.small, { color: colors.danger }]}>{saveError}</Text> : null}
+            <Pressable
+              onPress={handleSaveToSku}
+              disabled={disabled || !hasEdits}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                components.buttonPrimary,
+                styles.button,
+                pressed && components.buttonPrimaryPressed,
+                (disabled || !hasEdits) && styles.disabled,
+              ]}
+            >
+              {busy === 'saving'
+                ? <ActivityIndicator color={colors.white} />
+                : <Text style={components.buttonPrimaryText}>Salvar peso e medidas</Text>}
+            </Pressable>
+          </View>
+        ) : <View style={styles.grid}>
           <MeasureGauge
             icon="arrow-expand-vertical"
             label="Altura"
@@ -300,10 +409,10 @@ export function SimularFreteScreen() {
             unit="kg"
             style={styles.gridItem}
           />
-        </View>
+        </View>}
 
         {/* Frete: só depois que as medidas e o peso foram obtidos */}
-        {hasMeasures ? (
+        {!produto && hasMeasures ? (
           <View style={styles.result}>
             {price === null ? (
               <Text style={typography.small}>Informe o preço de venda para calcular o frete.</Text>

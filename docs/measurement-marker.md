@@ -12,7 +12,7 @@ node scripts/generate-aruco-marker.cjs
 
 O script cria `assets/aruco-marker-id0-50mm.svg`.
 
-Imprima o SVG em **escala 100% / tamanho real**, sem a opção “ajustar à página”. Meça o quadrado preto externo com uma régua: ele precisa ter exatamente 50 × 50 mm. Se a impressora alterar a escala, ajuste a impressão antes de usar o app.
+Imprima o SVG em **escala 100% / tamanho real**, sem a opção “ajustar à página”. O arquivo tem cerca de 64,3 mm de lado porque inclui a margem branca. Preserve essa margem ao recortar e confirme com uma régua que o quadrado preto externo mede 50 × 50 mm.
 
 ## Como posicionar
 

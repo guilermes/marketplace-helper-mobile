@@ -36,6 +36,9 @@ function RootNavigator() {
       {/* Só acessível logado */}
       <Stack.Protected guard={isLoggedIn}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="anuncios/[mlb]" />
+        <Stack.Screen name="produtos/[mlb]" />
+        <Stack.Screen name="produtos/[mlb]/medidas" />
       </Stack.Protected>
 
       {/* Só acessível deslogado */}

@@ -126,13 +126,28 @@ export type DashboardResponse = {
 export type AnuncioItem = {
   mlb: string;
   titulo: string;
+  sku?: string | null;
   precoDe: number;
   precoPor: number;
+  custoProduto?: number | null;
+  largura?: number | null;
+  altura?: number | null;
+  comprimento?: number | null;
+  pesoReal?: number | null;
+  tipoAnuncio?: string | null;
+  vendas?: number | null;
+  visitas?: number | null;
   /** R$ — pode ser nulo antes da primeira sincronização */
   frete: number | null;
   /** R$ (custoML = frete + comissao) */
   comissao: number | null;
-  _calc: { base: number; lucro: number | null; margem: number | null; custoML: number | null };
+  _calc: {
+    base: number;
+    lucro: number | null;
+    margem: number | null;
+    custoML: number | null;
+    impostos?: number | null;
+  };
 };
 
 export type AnunciosResponse = {
@@ -300,19 +315,19 @@ export const api = {
   me: () => request<MeResponse>('/me'),
 
   dashboard: () => request<DashboardResponse>('/dashboard'),
-  anuncios: (p: AnunciosParams) => {
+  anuncios: (p: AnunciosParams, signal?: AbortSignal) => {
     const clean = Object.fromEntries(
       Object.entries(p).filter(([, v]) => v !== undefined && v !== ''),
     ) as Record<string, string | number>;
-    return request<AnunciosResponse>(`/anuncios?${qs(clean)}`);
+    return request<AnunciosResponse>(`/anuncios?${qs(clean)}`, { signal });
   },
   produtos: (page = 1, search = '', signal?: AbortSignal) =>
     request<ProdutosResponse>(`/produtos?${qs(search ? { page, search } : { page })}`, { signal }),
   setCusto: (sku: string, custo: number) =>
     request(`/produtos/${encodeURIComponent(sku)}/custo`, { method: 'POST', body: JSON.stringify({ custo }) }),
-  setMedidas: (sku: string, m: Medidas) =>
+  setMedidas: (sku: string, m: Partial<Medidas>) =>
     // O backend lê o peso em `pesoReal` (e não em `peso`, que é o nome usado só no /frete/estimar).
-    request(`/produtos/${encodeURIComponent(sku)}/medidas`, {
+    request<{ afetados: number }>(`/produtos/${encodeURIComponent(sku)}/medidas`, {
       method: 'POST',
       body: JSON.stringify({
         largura: m.largura,

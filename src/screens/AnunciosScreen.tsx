@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -20,13 +21,11 @@ import { useAnuncios } from '@/hooks/useAnuncios';
 import type { AnuncioItem } from '@/lib/api';
 import { brl, pct } from '@/utils/format';
 
-// ⚠️ CONFIRA no Swagger (/api/docs) os valores aceitos por `filter` e `sort` e ajuste aqui.
-// A API devolve `filterLabel`, que aparece abaixo da busca e ajuda a validar se o filtro pegou.
 const FILTERS = [
   { label: 'Todos', value: '' },
   { label: 'Prejuízo', value: 'prejuizo' },
-  { label: 'Alto desempenho', value: 'alto-desempenho' },
-  { label: 'Frete divergente', value: 'frete-divergente' },
+  { label: 'Alto desempenho', value: 'alto' },
+  { label: 'Frete divergente', value: 'frete_divergente' },
 ];
 
 const SORTS = [
@@ -66,8 +65,8 @@ function AnuncioCard({ item }: { item: AnuncioItem }) {
         <View style={styles.metric}>
           <Text style={typography.small}>Preço</Text>
           <View style={styles.priceRow}>
-            <Text style={typography.label}>{brl(item.precoPor)}</Text>
-            {item.precoDe > item.precoPor ? (
+            <Text style={typography.label}>{brl(item.precoPor > 0 ? item.precoPor : item.precoDe)}</Text>
+            {item.precoPor > 0 && item.precoDe > item.precoPor ? (
               <Text style={[typography.small, styles.strike]}>{brl(item.precoDe)}</Text>
             ) : null}
           </View>
@@ -80,6 +79,18 @@ function AnuncioCard({ item }: { item: AnuncioItem }) {
       <View style={[styles.profit, { borderTopColor: colors.border }]}>
         <Metric label="Lucro" value={brl(lucro)} color={negative ? colors.danger : undefined} />
         <Metric label="Margem" value={pct(margem)} color={negative ? colors.danger : undefined} />
+      </View>
+      <View style={styles.actions}>
+        <Link href={{ pathname: '/produtos/[mlb]', params: { mlb: item.mlb } }} asChild>
+          <Pressable style={StyleSheet.flatten([components.buttonOutline, styles.action])}>
+            <Text style={components.buttonOutlineText}>Ver produto</Text>
+          </Pressable>
+        </Link>
+        <Link href={{ pathname: '/anuncios/[mlb]', params: { mlb: item.mlb } }} asChild>
+          <Pressable style={StyleSheet.flatten([components.buttonPrimary, styles.action])}>
+            <Text style={components.buttonPrimaryText}>Ver anúncio</Text>
+          </Pressable>
+        </Link>
       </View>
     </View>
   );
@@ -212,7 +223,14 @@ export function AnunciosScreen() {
               </Pressable>
             </View>
           ) : (
-            <Text style={[typography.small, styles.state]}>Nenhum anúncio encontrado.</Text>
+            <View style={styles.state}>
+              <Text style={typography.small}>Nenhum anúncio encontrado.</Text>
+              {!search && !filter ? (
+                <Link href="/configuracoes" style={components.buttonOutlineText}>
+                  Ir para Configurações para sincronizar
+                </Link>
+              ) : null}
+            </View>
           )
         }
         ListFooterComponent={
@@ -248,6 +266,8 @@ const createStyles = ({ colors }: Theme) =>
     metric: { flexBasis: '46%', flexGrow: 1, gap: 2 },
     priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
     strike: { textDecorationLine: 'line-through' },
+    actions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.sm },
+    action: { flexGrow: 1, minHeight: 44, paddingHorizontal: spacing.sm },
     profit: {
       flexDirection: 'row',
       gap: spacing.md,

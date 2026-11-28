@@ -172,32 +172,11 @@ export function BoxMeasurementFlow({ visible, onClose, onComplete }: Props) {
       height: jpegImage.height,
     });
 
-    if (!detected) {
-      throw new Error('Não foi possível analisar a fotografia.');
-    }
-
-    if (detected.markerId !== 0) {
-      throw new Error(
-        'O marcador encontrado não corresponde ao ID 0.'
-      );
-    }
-
     setCapture(detected);
     setBoxCorners([]);
     setEditingCorner(null);
 
   } catch (cause) {
-    console.error(
-  'Erro ao processar fotografia:',
-  cause instanceof Error
-    ? {
-        name: cause.name,
-        message: cause.message,
-        stack: cause.stack,
-      }
-    : cause
-);
-
     setError(
       cause instanceof Error
         ? cause.message
@@ -295,7 +274,7 @@ export function BoxMeasurementFlow({ visible, onClose, onComplete }: Props) {
               Importante: cole ou encoste o marcador na própria face que está medindo. Não o deixe solto na mesa ou em outra superfície.
             </Text>
             <Text style={typography.small}>
-              Use o marcador ID 0, com o quadrado preto externo medindo exatamente 5 × 5 cm. Evite reflexos, sombras fortes e zoom digital.
+              Use o marcador ID 0 fornecido com o app. Mantenha a margem branca e confirme que o quadrado preto externo mede 5 × 5 cm.
             </Text>
           </View>
 
